@@ -49,12 +49,10 @@ static UInt64                   gNumberTimeStamps = 0;
 static UInt64                   gAnchorHostTime = 0;
 static Float64                  gAnchorSampleTime = 0.0;
 
-// Lock-protected FIFO loopback ring buffer (immune to client buffer-size / sample-time offsets)
+// Lock-protected loopback ring buffer. The device sample time is the index.
 static os_unfair_lock           gRingLock = OS_UNFAIR_LOCK_INIT;
 static float                    gRingBuf[kRingFrames * kNumChannels];
-static UInt32                   gRingRead = 0;
-static UInt32                   gRingWrite = 0;
-static UInt32                   gRingCount = 0;
+static SInt64                   gLastWriteEnd = 0;  // Sample time after the last written frame
 
 // Forward declarations
 static HRESULT  CM_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface);
@@ -167,9 +165,7 @@ static OSStatus CM_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPl
     Float64 hostClockFreq = (Float64)tb.denom / (Float64)tb.numer * 1000000000.0;
     gHostTicksPerFrame = hostClockFreq / kSampleRate;
     memset(gRingBuf, 0, sizeof(gRingBuf));
-    gRingRead = 0;
-    gRingWrite = 0;
-    gRingCount = 0;
+    gLastWriteEnd = 0;
     gOutputActive = 0;
     return noErr;
 }
@@ -568,9 +564,7 @@ static OSStatus CM_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID in
         gAnchorSampleTime = 0.0;
         os_unfair_lock_lock(&gRingLock);
         memset(gRingBuf, 0, sizeof(gRingBuf));
-        gRingRead = 0;
-        gRingWrite = 0;
-        gRingCount = 0;
+        gLastWriteEnd = 0;
         gOutputActive = 0;
         os_unfair_lock_unlock(&gRingLock);
     }
@@ -586,9 +580,7 @@ static OSStatus CM_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inD
     if (gIOClientCount == 0) {
         os_unfair_lock_lock(&gRingLock);
         memset(gRingBuf, 0, sizeof(gRingBuf));
-        gRingRead = 0;
-        gRingWrite = 0;
-        gRingCount = 0;
+        gLastWriteEnd = 0;
         gOutputActive = 0;
         os_unfair_lock_unlock(&gRingLock);
     }
@@ -634,49 +626,54 @@ static OSStatus CM_DoIOOperation(
     void* ioSecondaryBuffer
 ) {
     (void)inDriver; (void)inDeviceObjectID; (void)inStreamObjectID;
-    (void)inClientID; (void)inIOCycleInfo; (void)ioSecondaryBuffer;
-    if (!ioMainBuffer || inIOBufferFrameSize == 0) return noErr;
+    (void)inClientID; (void)ioSecondaryBuffer;
+    if (!ioMainBuffer || !inIOCycleInfo || inIOBufferFrameSize == 0) return noErr;
 
     float* samples = (float*)ioMainBuffer;
 
+    // The ring uses the device sample time as its index. The writer puts each frame at its
+    // output sample time. Each reader copies the frames at its input sample time. Thus the
+    // readers do not consume the data, and different IO buffer sizes do not cause gaps.
     if (inOperationID == kAudioServerPlugInIOOperationWriteMix) {
+        SInt64 start = (SInt64)inIOCycleInfo->mOutputTime.mSampleTime;
+        UInt32 n = (inIOBufferFrameSize > kRingFrames) ? kRingFrames : inIOBufferFrameSize;
         os_unfair_lock_lock(&gRingLock);
-        // Keep loopback latency minimal (~1-2 IO buffers) even if no reader was attached before
-        UInt32 maxKeep = inIOBufferFrameSize * 2;
-        if (maxKeep > kRingFrames - inIOBufferFrameSize) {
-            maxKeep = kRingFrames - inIOBufferFrameSize;
+        // If the writer skipped frames, clear them. Old audio must not play again.
+        if (start > gLastWriteEnd) {
+            SInt64 gap = start - gLastWriteEnd;
+            if (gap >= kRingFrames) {
+                memset(gRingBuf, 0, sizeof(gRingBuf));
+            } else {
+                for (SInt64 t = gLastWriteEnd; t < start; ++t) {
+                    UInt32 idx = (UInt32)((UInt64)t & kRingMask) * kNumChannels;
+                    gRingBuf[idx] = 0.0f;
+                    gRingBuf[idx + 1] = 0.0f;
+                }
+            }
         }
-        if (gRingCount > maxKeep) {
-            UInt32 drop = gRingCount - maxKeep;
-            gRingRead = (gRingRead + drop) & kRingMask;
-            gRingCount -= drop;
-        }
-        for (UInt32 f = 0; f < inIOBufferFrameSize; ++f) {
-            UInt32 idx = gRingWrite * kNumChannels;
+        for (UInt32 f = 0; f < n; ++f) {
+            UInt32 idx = (UInt32)((UInt64)(start + f) & kRingMask) * kNumChannels;
             gRingBuf[idx]     = samples[f * kNumChannels];
             gRingBuf[idx + 1] = samples[f * kNumChannels + 1];
-            gRingWrite = (gRingWrite + 1) & kRingMask;
         }
-        gRingCount += inIOBufferFrameSize;
-        if (gRingCount > kRingFrames) {
-            UInt32 overflow = gRingCount - kRingFrames;
-            gRingRead = (gRingRead + overflow) & kRingMask;
-            gRingCount = kRingFrames;
-        }
+        gLastWriteEnd = start + n;
         gOutputActive = 1;
         os_unfair_lock_unlock(&gRingLock);
     } else if (inOperationID == kAudioServerPlugInIOOperationReadInput) {
+        SInt64 start = (SInt64)inIOCycleInfo->mInputTime.mSampleTime;
         os_unfair_lock_lock(&gRingLock);
-        UInt32 take = (gRingCount < inIOBufferFrameSize) ? gRingCount : inIOBufferFrameSize;
-        for (UInt32 f = 0; f < take; ++f) {
-            UInt32 idx = gRingRead * kNumChannels;
-            samples[f * kNumChannels]     = gRingBuf[idx];
-            samples[f * kNumChannels + 1] = gRingBuf[idx + 1];
-            gRingRead = (gRingRead + 1) & kRingMask;
-        }
-        gRingCount -= take;
-        if (take < inIOBufferFrameSize) {
-            memset(samples + take * kNumChannels, 0, (inIOBufferFrameSize - take) * kNumChannels * sizeof(float));
+        SInt64 oldest = gLastWriteEnd - kRingFrames;
+        for (UInt32 f = 0; f < inIOBufferFrameSize; ++f) {
+            SInt64 t = start + f;
+            // Frames that the writer did not supply, or that the ring no longer holds, are silent.
+            if (t >= 0 && t < gLastWriteEnd && t >= oldest) {
+                UInt32 idx = (UInt32)((UInt64)t & kRingMask) * kNumChannels;
+                samples[f * kNumChannels]     = gRingBuf[idx];
+                samples[f * kNumChannels + 1] = gRingBuf[idx + 1];
+            } else {
+                samples[f * kNumChannels]     = 0.0f;
+                samples[f * kNumChannels + 1] = 0.0f;
+            }
         }
         os_unfair_lock_unlock(&gRingLock);
     }
