@@ -1,0 +1,8 @@
+# Extra deps for the browser studio (tools/studio) and chain demo (tools/chain_demo.py).
+# The macOS app itself does not need these beyond pyproject.toml.
+fastapi
+uvicorn
+torch
+inworld-voice-isolation
+voxlock
+clearvoice
