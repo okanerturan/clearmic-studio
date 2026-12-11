@@ -49,7 +49,6 @@ final class DaemonClient: ObservableObject {
         }
         let candidates = [
             "\(repoRoot)/.venv/bin/python",
-            "\(repoRoot)/../voice-isolator/.venv/bin/python",
             "/opt/homebrew/bin/python3",
             "/usr/bin/python3",
         ]
@@ -62,9 +61,7 @@ final class DaemonClient: ObservableObject {
     }
 
     private func resolveDaemonScript() -> String {
-        let enginePath = "\(repoRoot)/engine/live_daemon.py"
-        if FileManager.default.fileExists(atPath: enginePath) { return enginePath }
-        return "\(repoRoot)/studio/live_daemon.py"
+        return "\(repoRoot)/engine/live_daemon.py"
     }
 
     func start() {

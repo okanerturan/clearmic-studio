@@ -2,6 +2,7 @@
 # The macOS app itself does not need these beyond pyproject.toml.
 fastapi
 uvicorn
+python-multipart
 torch
 inworld-voice-isolation
 voxlock
