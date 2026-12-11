@@ -159,7 +159,7 @@ struct ContentView: View {
             if !checkedFirstLaunchSetup {
                 checkedFirstLaunchSetup = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    if installer.micAuthStatus != .authorized || !devices.hasVirtualMic {
+                    if installer.micAuthStatus != .authorized || !devices.hasVirtualMic || installer.isDriverOutdated {
                         showSetupSheet = true
                     }
                 }

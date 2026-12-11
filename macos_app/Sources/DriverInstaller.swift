@@ -19,6 +19,20 @@ final class DriverInstaller: ObservableObject {
         FileManager.default.fileExists(atPath: installedPath)
     }
 
+    /// True when the installed driver was built from other source than the driver inside this app.
+    /// A driver from before the fingerprint existed counts as outdated.
+    var isDriverOutdated: Bool {
+        guard isDriverFileInstalled,
+              let bundled = bundledDriverPath,
+              let wanted = sourceHash(ofDriverAt: bundled) else { return false }
+        return sourceHash(ofDriverAt: installedPath) != wanted
+    }
+
+    private func sourceHash(ofDriverAt path: String) -> String? {
+        let plist = URL(fileURLWithPath: path).appendingPathComponent("Contents/Info.plist")
+        return NSDictionary(contentsOf: plist)?["ClearMicSourceHash"] as? String
+    }
+
     var bundledDriverPath: String? {
         if let res = Bundle.main.resourceURL {
             let p = res.appendingPathComponent("ClearMic.driver").path
