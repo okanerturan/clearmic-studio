@@ -36,6 +36,10 @@ clang -O3 -arch arm64 -bundle \
   -framework CoreFoundation \
   -o "$DRIVER_DIR/Contents/MacOS/ClearMic"
 cp "$ROOT/macos_app/Driver/Info.plist" "$DRIVER_DIR/Contents/Info.plist"
+# Stamp the driver with a fingerprint of its source. The app compares the installed fingerprint
+# with this one and offers an update when they differ. Signing does not change the fingerprint.
+DRIVER_SOURCE_HASH="$(cat "$ROOT/macos_app/Driver/ClearMicDriver.c" "$ROOT/macos_app/Driver/Info.plist" | shasum -a 256 | cut -c1-16)"
+/usr/libexec/PlistBuddy -c "Add :ClearMicSourceHash string $DRIVER_SOURCE_HASH" "$DRIVER_DIR/Contents/Info.plist"
 
 if [ "$SIGN_ID" != "-" ]; then
     codesign --force --sign "$SIGN_ID" --timestamp "$DRIVER_DIR"

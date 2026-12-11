@@ -23,6 +23,19 @@ struct SetupSheet: View {
     private var micDenied: Bool { installer.micAuthStatus == .denied || installer.micAuthStatus == .restricted }
     private var driverReady: Bool { devices.hasClearMicDriver || devices.hasVirtualMic }
     private var coreReady: Bool { micGranted && driverReady }
+    private var driverOutdated: Bool { installer.isDriverOutdated }
+
+    /// Installs the bundled driver. The install replaces an existing driver, so this also updates.
+    private func installDriver() {
+        installer.installBundledDriver { ok in
+            if ok {
+                devices.refresh()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    devices.refresh()
+                }
+            }
+        }
+    }
 
     var body: some View {
         AudioDropSheetWrapper(controller: sheetDrop) {
@@ -89,10 +102,12 @@ struct SetupSheet: View {
             stepRow(
                 number: 2,
                 title: "ClearMic virtual microphone",
-                subtitle: driverReady
+                subtitle: driverOutdated
+                    ? "This app includes a newer driver. Update it to get the latest fixes."
+                    : driverReady
                     ? "Installed and active in CoreAudio. Pick it as your microphone in calls."
                     : "Installs the signed ClearMic.driver into CoreAudio. macOS asks for Touch ID or password once.",
-                done: driverReady
+                done: driverReady && !driverOutdated
             ) {
                 if installer.isInstalling {
                     HStack(spacing: Space.s2) {
@@ -100,6 +115,9 @@ struct SetupSheet: View {
                         Text("Installing").font(Typo.strong)
                     }
                     .frame(height: 32)
+                } else if driverOutdated {
+                    Button("Update driver") { installDriver() }
+                        .buttonStyle(ActionButtonStyle(.primary))
                 } else if driverReady {
                     HStack(spacing: Space.s3) {
                         Button("Sound Settings") { installer.openSoundSettings() }
@@ -114,16 +132,7 @@ struct SetupSheet: View {
                         }
                     }
                 } else {
-                    Button("Install virtual mic") {
-                        installer.installBundledDriver { ok in
-                            if ok {
-                                devices.refresh()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                                    devices.refresh()
-                                }
-                            }
-                        }
-                    }
+                    Button("Install virtual mic") { installDriver() }
                     .buttonStyle(ActionButtonStyle(micGranted ? .primary : .secondary))
                 }
             }
