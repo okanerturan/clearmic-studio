@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Isolator Studio · Shadcn Space</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/htmx.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M12 2v20M6 7v10M18 7v10M2 10v4M22 10v4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Voice Isolator</span>
+          <span class="brand-sub">Inworld AI · v1.0</span>
+        </div>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-label">Workspace</div>
+        <nav class="sidebar-nav" role="tablist">
+          <button type="button" class="nav-item active" data-tab="live" role="tab" aria-selected="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span>Live Mic Studio</span>
+            <span class="nav-dot"></span>
+          </button>
+          <button type="button" class="nav-item" data-tab="offline" role="tab" aria-selected="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>
+            </svg>
+            <span>Offline &amp; Samples</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="info-card">
+          <div class="info-row">
+            <span class="info-k">Streaming</span>
+            <span class="info-v">20 ms look-ahead</span>
+          </div>
+          <div class="info-row">
+            <span class="info-k">Bandwidth</span>
+            <span class="info-v">48 kHz Full-Band</span>
+          </div>
+          <div class="info-row">
+            <span class="info-k">Shortcut</span>
+            <span class="kbd">Space</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="crumb-muted">Studio</span>
+          <span class="crumb-sep">/</span>
+          <span id="crumb-current" class="crumb-active">Live Mic Studio</span>
+        </div>
+        <div class="topbar-right">
+          <div
+            id="status-bar"
+            hx-get="/partials/status"
+            hx-trigger="load, every 15s"
+            hx-swap="innerHTML"
+          >
+            <span class="badge badge-warn"><span class="dot"></span>Connecting…</span>
+          </div>
+          <button type="button" id="theme-toggle" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- LIVE MIC PANEL -->
+        <section id="panel-live" class="panel active">
+          <div class="page-head">
+            <div>
+              <h1>Live Microphone Isolation</h1>
+              <p class="page-desc">Stream raw 48 kHz audio from your MacBook mic over binary WebSocket and isolate speech in real time.</p>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="btn-record" class="btn btn-primary">
+                <span class="rec-dot"></span> Start Recording
+              </button>
+              <button type="button" id="btn-listen" class="btn btn-secondary" disabled>
+                Pause &amp; Listen
+              </button>
+              <button type="button" id="btn-stop" class="btn btn-outline" disabled>
+                Stop
+              </button>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Session Duration</div>
+              <div class="kpi-value"><span id="metric-time">0.0s</span> <span class="kpi-sub">/ 60s</span></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Inference Speed</div>
+              <div class="kpi-value"><span id="metric-rtf">—</span> <span class="kpi-sub">RTF</span></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Capture Rate</div>
+              <div class="kpi-value"><span id="metric-rate">48.0 kHz</span> <span class="kpi-sub">PCM16</span></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Replay Latency</div>
+              <div class="kpi-value"><span id="metric-replay">RAM</span> <span class="kpi-sub">0 ms</span></div>
+            </div>
+          </div>
+
+          <!-- Mic & Status Card -->
+          <div class="card">
+            <div class="card-header">
+              <div class="mic-select-wrap">
+                <label for="mic-select">Input Device</label>
+                <select id="mic-select" aria-label="Microphone input device">
+                  <option value="">Default Microphone</option>
+                </select>
+              </div>
+              <div class="engine-wrap">
+                <span class="engine-label">Isolation Engine</span>
+                <div class="segmented" role="group" aria-label="Isolation Engine">
+                  <button type="button" class="seg-btn active" data-engine="inworld">
+                    Inworld 48 kHz
+                  </button>
+                  <button type="button" class="seg-btn" data-engine="voxlock">
+                    VoxLock 16 kHz (Only My Voice)
+                  </button>
+                </div>
+              </div>
+              <div class="status-pill">
+                <span class="status-indicator" id="live-indicator"></span>
+                <span id="live-status">Ready — press Space or Start Recording</span>
+              </div>
+            </div>
+
+            <div id="enroll-bar" class="enroll-bar hidden">
+              <div class="enroll-info">
+                <span class="badge-mini badge-mini-green" id="enroll-badge">Auto-lock (first 3s)</span>
+                <span class="muted" id="enroll-desc">Speak first, or enroll 4s of your voice so other talkers are muted from 0s.</span>
+              </div>
+              <div class="btn-group">
+                <button type="button" id="btn-enroll" class="btn btn-secondary btn-xs">
+                  Enroll My Voice (4s)
+                </button>
+                <button type="button" id="btn-enroll-clear" class="btn btn-outline btn-xs hidden">
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div id="live-error" class="alert-error hidden"></div>
+
+            <div class="viz-stack">
+              <div class="viz-lane">
+                <div class="viz-head">
+                  <span class="viz-label">Microphone Input <span class="badge-mini">Raw</span></span>
+                  <span class="viz-sub" id="viz-window-in">0.0s – 0.0s</span>
+                </div>
+                <canvas id="canvas-in-wave" class="wave-canvas" height="58"></canvas>
+                <canvas id="canvas-in-spec" class="spec-canvas" height="112"></canvas>
+              </div>
+
+              <div class="viz-lane viz-lane-clean">
+                <div class="viz-head">
+                  <span class="viz-label">Isolated Voice <span class="badge-mini badge-mini-green">Clean 48 kHz</span></span>
+                  <span class="viz-sub" id="viz-window-out">0.0s – 0.0s</span>
+                </div>
+                <canvas id="canvas-out-wave" class="wave-canvas" height="58"></canvas>
+                <canvas id="canvas-out-spec" class="spec-canvas" height="112"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Completed Take -->
+          <div id="live-results" class="results-wrap hidden">
+            <div class="result-meta">
+              <div class="meta-pills" id="live-result-pills"></div>
+              <span class="source-name">Completed Take · RAM Cached</span>
+            </div>
+            <div class="deck-grid">
+              <div class="deck-card">
+                <div class="deck-head">
+                  <span class="deck-title">Original Mic</span>
+                  <a id="live-dl-in" class="btn btn-outline btn-xs" download="mic-input.wav">Download WAV</a>
+                </div>
+                <audio id="live-audio-in" controls preload="auto"></audio>
+              </div>
+              <div class="deck-card deck-card-primary">
+                <div class="deck-head">
+                  <span class="deck-title">Isolated Voice</span>
+                  <a id="live-dl-voice" class="btn btn-outline btn-xs" download="mic-voice.wav">Download WAV</a>
+                </div>
+                <audio id="live-audio-voice" controls preload="auto"></audio>
+              </div>
+              <div class="deck-card">
+                <div class="deck-head">
+                  <span class="deck-title">Removed Background</span>
+                  <a id="live-dl-bg" class="btn btn-outline btn-xs" download="mic-background.wav">Download WAV</a>
+                </div>
+                <audio id="live-audio-bg" controls preload="auto"></audio>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- OFFLINE & SAMPLES PANEL -->
+        <section id="panel-offline" class="panel">
+          <div class="page-head">
+            <div>
+              <h1>Offline File &amp; Sample Isolation</h1>
+              <p class="page-desc">Run the full 64M-parameter offline model on uploaded recordings or built-in noisy samples.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <form
+              id="offline-form"
+              class="upload-zone"
+              hx-post="/api/isolate"
+              hx-encoding="multipart/form-data"
+              hx-target="#offline-results"
+              hx-swap="innerHTML"
+              hx-indicator="#offline-loading"
+            >
+              <input type="file" id="file-input" name="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.webm" hidden />
+              <div class="upload-inner" id="drop-zone">
+                <div class="upload-copy">
+                  <strong>Drop an audio file here</strong> or <button type="button" id="btn-browse" class="link-btn">browse</button>
+                  <span class="muted">WAV, MP3, FLAC, OGG, M4A · up to 10 min · 48 kHz offline model</span>
+                </div>
+                <div id="selected-file" class="selected-file hidden"></div>
+                <button type="submit" id="btn-isolate" class="btn btn-primary" disabled>
+                  Isolate Voice
+                </button>
+              </div>
+            </form>
+
+            <div class="samples-section">
+              <div class="samples-head">
+                <h3>Built-in Noisy Samples</h3>
+                <span class="muted">Click any sample to isolate immediately</span>
+              </div>
+              <div
+                id="samples-grid"
+                class="samples-grid"
+                hx-get="/partials/samples"
+                hx-trigger="load"
+                hx-swap="innerHTML"
+              >
+                <span class="muted">Loading samples…</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="offline-loading" class="htmx-indicator loading-bar">
+            <span class="spinner"></span> Running offline voice isolation…
+          </div>
+          <div id="offline-results" class="results-wrap"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

@@ -126,7 +126,11 @@ clearmic-studio/
 │   ├── native_dsp.cpp      # C++20 Apple Accelerate vDSP + ARM64 NEON DSP library
 │   ├── restorer_mlx.py     # Optional MLX BF16 MossFormer2_SR_48K neural restoration
 │   ├── m5_hyper_pipeline.py# Optional concurrent Metal GPU || CoreML ANE || CPU 3-stage runner
+│   ├── realtime_pipeline.py# 3-stage chain experiment ported 2026-12-11 (not wired into live_daemon)
 │   └── coreml_ane.mm       # GIL-free Objective-C++ CoreML Apple Neural Engine wrapper
+├── tools/
+│   ├── chain_demo.py       # Multi-speaker chain demo (VoxLock / Inworld / MossFormer)
+│   └── studio/             # Browser studio (FastAPI + Bun): backend.py, server.ts, public/, demo helpers
 └── macos_app/
     ├── build_app.sh        # Builds, bundles ClearMic.driver, generates .icns, Developer ID signs
     ├── build_dmg.sh        # Builds signed drag-to-Applications dist/ClearMic-Studio.dmg
@@ -140,7 +144,7 @@ clearmic-studio/
 ## Acknowledgments & License
 
 Built on top of open-weight audio models:
-- **[Inworld Voice Isolator](https://github.com/inworld-ai/voice-isolator)** — 48 kHz causal denoiser weights
+- **[Inworld Voice Isolator](https://github.com/inworld-ai/voice-isolator)** — 48 kHz causal denoiser weights (the `tools/studio/demo/` helpers are copied from its `demo/` under Apache-2.0, headers retained)
 - **[VoxLock](https://github.com/voxlock/voxlock)** — 16 kHz causal target-speaker extraction weights
 - **[ClearerVoice-Studio (`MossFormer2_SR_48K`)](https://github.com/modelscope/ClearerVoice-Studio)** — optional 48 kHz neural speech restoration weights
 
